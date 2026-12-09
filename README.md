@@ -1,4 +1,4 @@
-# Studeo English Automator
+# Autoeng
 
 A Chrome extension that copies assigned Studeo exercises into a ChatGPT prompt and fills supported answers from the reply.
 
