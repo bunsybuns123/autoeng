@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Studeo English Automator",
+  "version": "1.1.0",
+  "description": "Copy assigned chapter exercises to ChatGPT and fill a reviewed reply.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}
