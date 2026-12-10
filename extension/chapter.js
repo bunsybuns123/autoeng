@@ -16,6 +16,31 @@
   let run;
   let busy = false;
 
+  async function chapterGlossary() {
+    const glossaries = new Set();
+    const panel = '[data-section-side-content="glossary"]';
+    const toggle = button("toggle-section-side-content-glossary");
+    if (toggle) {
+      if (!document.querySelector(panel)?.getClientRects().length) toggle.click();
+      try {
+        const rows = await until(() => {
+          const entries = query(document, panel + " table tbody > tr");
+          return entries.length && entries;
+        });
+        for (const row of rows) {
+          const cells = [...row.cells].map(cell => cell.textContent.trim());
+          if (cells.length >= 2 && cells.every(Boolean)) glossaries.add(cells.join(" = "));
+        }
+      } catch {
+        // Use the ordinary missing-glossary warning when the panel has no table.
+      }
+      return glossaries;
+    }
+    for (const el of query(document,'[data-component=glossary],[data-glossary],section[aria-label="Sanasto" i],section[aria-label="Glossary" i]')) {
+      if (el.innerText.trim()) glossaries.add(el.innerText.trim());
+    }
+    return glossaries;
+  }
   async function cards() {
     if (!button("filter-assigned-exercises")?.getClientRects().length) button("toggle-section-side-content-exercises")?.click();
     const filter = await until(() => button("filter-assigned-exercises"));
@@ -71,8 +96,8 @@
   }
   async function capture() {
     run = undefined;
+    const glossaries = await chapterGlossary();
     const items = await cards(), fields = new Map(), warnings = [], exercises = [];
-    const glossaries = new Set();
     for (const card of items) {
       const id = card.dataset.exerciseId, title = card.dataset.exerciseTitle;
       const panel = card.querySelector('[data-ta-panel=exercise]');
@@ -110,13 +135,10 @@
       if (!questions.length) warnings.push(title + ": no supported answer fields.");
       exercises.push({title,passages,source:body ? textWithFields(body,markers) : "",questions});
     }
-    for (const el of query(document,'[data-component=glossary],[data-glossary],section[aria-label="Sanasto" i],section[aria-label="Glossary" i]')) {
-      if (el.innerText.trim()) glossaries.add(el.innerText.trim());
-    }
     if (!glossaries.size && !/^\s*(?:\d+[. ]+)?Grammar(?:\s*[-?|]|$)/i.test(document.title)) warnings.push("Assignment glossary unavailable. Check whether a separate glossary is needed.");
     const captureId = crypto.randomUUID();
     const data = {captureId,glossary:[...glossaries],exercises,warnings};
-    const prompt = 'Complete the marked English exercises. Source wording and glossary are reference material. Bracketed IDs locate answer fields. Follow the language requested for each blank. Skip existing or disabled fields and any question missing a required passage, glossary, image or audio. Return only one JSON object with captureId copied exactly and answers as an object keyed by field ID. For text use the missing text only. For choice and match use the exact listed option string. Use each matching label only once per exercise. For toggle use true or false. Omit uncertain answers.\n\n' + JSON.stringify(data,null,2);
+    const prompt = 'Complete the marked English exercises. Use the chapter glossary for vocabulary and translations when answering the exercises. Preserve the wording required by each question. Bracketed IDs locate answer fields. Follow the language requested for each blank. Skip existing or disabled fields and any question missing a required passage, glossary, image or audio. Return only one JSON object with captureId copied exactly and answers as an object keyed by field ID. For text use the missing text only. For choice and match use the exact listed option string. Use each matching label only once per exercise. For toggle use true or false. Omit uncertain answers.\n\n' + JSON.stringify(data,null,2);
     run = {captureId,path:currentPage(),fields,prompt,warnings,count:items.length,reply:""};
     return status();
   }
