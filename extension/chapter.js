@@ -133,12 +133,35 @@
         }
       }
       if (!questions.length) warnings.push(title + ": no supported answer fields.");
-      exercises.push({title,passages,source:body ? textWithFields(body,markers) : "",questions});
+      const source = body ? textWithFields(body,markers) : "";
+      const exercise = {title,passages,source,questions};
+      if (/word[ -]order|sanaj.rjestys/i.test(title + " " + source)) {
+        const rows = new Map();
+        for (const [node,key] of markers) {
+          const field = fields.get(key);
+          if (field.kind !== "choice") continue;
+          const row = node.closest("li,tr") || node.closest("p") || node.parentElement;
+          if (!rows.has(row)) rows.set(row, []);
+          rows.get(row).push(key);
+          if (occupied(field.el)) {
+            const question = questions.find(q => q.id === key);
+            question.currentWord = field.el.selectedOptions?.[0]?.textContent.trim()
+              || comboControl(field.el).querySelector(".select__single-value")?.textContent.trim();
+          }
+        }
+        exercise.wordOrderRows = [...rows].map(([row,fields]) => ({
+          sentence: textWithFields(row,markers), fields
+        }));
+      }
+      exercises.push(exercise);
     }
     if (!glossaries.size && !/^\s*(?:\d+[. ]+)?Grammar(?:\s*[-?|]|$)/i.test(document.title)) warnings.push("Assignment glossary unavailable. Check whether a separate glossary is needed.");
     const captureId = crypto.randomUUID();
     const data = {captureId,glossary:[...glossaries],exercises,warnings};
-    const prompt = 'Complete the marked English exercises. Use the chapter glossary for vocabulary and translations when answering the exercises. Preserve the wording required by each question. Bracketed IDs locate answer fields. Follow the language requested for each blank. Skip existing or disabled fields and any question missing a required passage, glossary, image or audio. Return only one JSON object with captureId copied exactly and answers as an object keyed by field ID. For text use the missing text only. For choice and match use the exact listed option string. Use each matching label only once per exercise. For toggle use true or false. Omit uncertain answers.\n\n' + JSON.stringify(data,null,2);
+    const orderInstructions = exercises.some(exercise => exercise.wordOrderRows?.length)
+      ? " For each wordOrderRows entry, solve the whole sentence first, including its fixed words and punctuation. Choose the neutral textbook order when several readings are grammatical. In ordinary statements keep the subject, verb and complement together, put frequency adverbs after main-verb be or before other main verbs, and normally place a location phrase last. Preserve question inversion and explicit modifiers of a noun. Map the resulting words left to right to the listed field IDs. Check each against that slot's choices and read the complete sentence back before returning JSON."
+      : "";
+    const prompt = 'Complete the marked English exercises. Use the chapter glossary for vocabulary and translations when answering the exercises. Preserve the wording required by each question. Bracketed IDs locate answer fields. Follow the language requested for each blank. Skip existing or disabled fields and any question missing a required passage, glossary, image or audio. Return only one JSON object with captureId copied exactly and answers as an object keyed by field ID. For text use the missing text only. For choice and match use the exact listed option string. Use each matching label only once per exercise. For toggle use true or false. Omit uncertain answers.' + orderInstructions + '\n\n' + JSON.stringify(data,null,2);
     run = {captureId,path:currentPage(),fields,prompt,warnings,count:items.length,reply:""};
     return status();
   }
